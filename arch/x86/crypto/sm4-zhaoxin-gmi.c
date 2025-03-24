@@ -611,7 +611,6 @@ static struct skcipher_alg sm4_algs[] = {
 		},
 		.min_keysize = SM4_KEY_SIZE,
 		.max_keysize = SM4_KEY_SIZE,
-		.ivsize = SM4_BLOCK_SIZE,
 		.walksize = 8 * SM4_BLOCK_SIZE,
 		.setkey = gmi_sm4_set_key,
 		.encrypt = ecb_encrypt,
