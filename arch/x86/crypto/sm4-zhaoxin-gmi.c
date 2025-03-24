@@ -34,6 +34,8 @@
 
 #define GETU16(p)  ((u16)(p)[0]<<8 | (u16)(p)[1])
 
+#define GMI_SM4_CRA_PRIORITY 600
+
 /* Control word. */
 struct sm4_cipher_data {
 	u8 iv[SM4_BLOCK_SIZE];	/* Initialization vector */
@@ -601,7 +603,7 @@ static struct skcipher_alg sm4_algs[] = {
 		.base = {
 			.cra_name = "__ecb(sm4)",
 			.cra_driver_name = "__ecb-sm4-gmi",
-			.cra_priority = 300,
+			.cra_priority = GMI_SM4_CRA_PRIORITY,
 			.cra_flags = CRYPTO_ALG_INTERNAL,
 			.cra_blocksize = SM4_BLOCK_SIZE,
 			.cra_ctxsize = sizeof(struct sm4_ctx),
@@ -620,7 +622,7 @@ static struct skcipher_alg sm4_algs[] = {
 		.base = {
 			.cra_name = "__cbc(sm4)",
 			.cra_driver_name = "__cbc-sm4-gmi",
-			.cra_priority = 300,
+			.cra_priority = GMI_SM4_CRA_PRIORITY,
 			.cra_flags = CRYPTO_ALG_INTERNAL,
 			.cra_blocksize = SM4_BLOCK_SIZE,
 			.cra_ctxsize = sizeof(struct sm4_ctx),
@@ -639,7 +641,7 @@ static struct skcipher_alg sm4_algs[] = {
 		.base = {
 			.cra_name = "__ctr(sm4)",
 			.cra_driver_name = "__ctr-sm4-gmi",
-			.cra_priority = 300,
+			.cra_priority = GMI_SM4_CRA_PRIORITY,
 			.cra_flags = CRYPTO_ALG_INTERNAL,
 			.cra_blocksize = 1, //SM4_BLOCK_SIZE,
 			.cra_ctxsize = sizeof(struct sm4_ctx),
@@ -659,7 +661,7 @@ static struct skcipher_alg sm4_algs[] = {
 		.base = {
 			.cra_name = "__ofb(sm4)",
 			.cra_driver_name = "__ofb-sm4-gmi",
-			.cra_priority = 300,
+			.cra_priority = GMI_SM4_CRA_PRIORITY,
 			.cra_flags = CRYPTO_ALG_INTERNAL,
 			.cra_blocksize = SM4_BLOCK_SIZE,
 			.cra_ctxsize = sizeof(struct sm4_ctx),
@@ -679,7 +681,7 @@ static struct skcipher_alg sm4_algs[] = {
 		.base = {
 			.cra_name = "__cfb(sm4)",
 			.cra_driver_name = "__cfb-sm4-gmi",
-			.cra_priority = 300,
+			.cra_priority = GMI_SM4_CRA_PRIORITY,
 			.cra_flags = CRYPTO_ALG_INTERNAL,
 			.cra_blocksize = SM4_BLOCK_SIZE,
 			.cra_ctxsize = sizeof(struct sm4_ctx),
