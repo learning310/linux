@@ -261,6 +261,7 @@ static int sm4_cipher_ctr(struct skcipher_request *req, struct sm4_cipher_data *
 
 		if (walk.nbytes == walk.total && nbytes > 0) {
 			rep_xcrypt_ecb_ONE(walk.iv, keystream, ctx->rkey_enc, walk.iv, cw, 1);
+			crypto_inc(walk.iv, SM4_BLOCK_SIZE);
 			crypto_xor_cpy(dst, keystream, src, nbytes);
 			dst += nbytes;
 			src += nbytes;
