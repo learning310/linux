@@ -309,86 +309,6 @@ static int ctr_decrypt(struct skcipher_request *req)
 }
 
 /*
- *  sm4_ctr_zxc is used for ZXC+
- */
-static int sm4_ctr_zxc(struct skcipher_request *req, struct sm4_cipher_data *cw)
-{
-	struct crypto_skcipher *tfm = crypto_skcipher_reqtfm(req);
-	struct sm4_ctx *ctx = crypto_skcipher_ctx(tfm);
-	struct skcipher_walk walk;
-	unsigned int nbytes;
-	int err;
-	u8 *dst, *src;
-	u8 en_iv[SM4_BLOCK_SIZE] = {0};
-
-	err = skcipher_walk_virt(&walk, req, true);
-
-	while ((nbytes = walk.nbytes) > 0) {
-		src = walk.src.virt.addr;
-		dst = walk.dst.virt.addr;
-
-		while (nbytes >= SM4_BLOCK_SIZE) {
-			rep_xcrypt_ecb_ONE(walk.iv, en_iv, ctx->rkey_enc, walk.iv, cw, 1);
-			crypto_inc(walk.iv, SM4_BLOCK_SIZE);
-
-			crypto_xor_cpy(dst, en_iv, src, SM4_BLOCK_SIZE);
-
-			dst += SM4_BLOCK_SIZE;
-			src += SM4_BLOCK_SIZE;
-			nbytes -= SM4_BLOCK_SIZE;
-		}
-
-		// tail
-		if (walk.nbytes == walk.total && nbytes > 0) {
-			rep_xcrypt_ecb_ONE(walk.iv, en_iv, ctx->rkey_enc, walk.iv, cw, 1);
-			crypto_xor_cpy(dst, en_iv, src, nbytes);
-
-			dst += nbytes;
-			src += nbytes;
-			nbytes = 0;
-		}
-
-		err = skcipher_walk_done(&walk, nbytes);
-	}
-
-	return err;
-}
-
-/*
- * ctr_encrypt_zxc is used for ZX-C+
- */
-static int ctr_encrypt_zxc(struct skcipher_request *req)
-{
-	int err;
-	struct sm4_cipher_data cw;
-
-	cw.cword.pad = 0;
-	cw.cword.b.encdec = 1;
-	cw.cword.pad |= 0x20 | SM4_CTR;
-
-	err = sm4_ctr_zxc(req, &cw);
-
-	return err;
-}
-
-/*
- * ctr_decrypt_zxc is used for ZX-C+
- */
-static int ctr_decrypt_zxc(struct skcipher_request *req)
-{
-	int err;
-	struct sm4_cipher_data cw;
-
-	cw.cword.pad = 0;
-	cw.cword.b.encdec = 0;
-	cw.cword.pad |= 0x20 | SM4_CTR;
-
-	err = sm4_ctr_zxc(req, &cw);
-
-	return err;
-}
-
-/*
  * sm4_cipher_ofb is used for ZX-E and newer
  */
 static int sm4_cipher_ofb(struct skcipher_request *req, struct sm4_cipher_data *cw)
@@ -462,75 +382,6 @@ static int ofb_decrypt(struct skcipher_request *req)
 
 	return err;
 }
-
-/*
- * sm4_ofb_zxc is used for ZX-C+
- */
-static int sm4_ofb_zxc(struct skcipher_request *req, struct sm4_cipher_data *cw)
-{
-	struct crypto_skcipher *tfm = crypto_skcipher_reqtfm(req);
-	struct sm4_ctx *ctx = crypto_skcipher_ctx(tfm);
-	struct skcipher_walk walk;
-	unsigned int blocks;
-	int err;
-
-	u32 n;
-
-	err = skcipher_walk_virt(&walk, req, true);
-
-	while ((blocks = (walk.nbytes / SM4_BLOCK_SIZE))) {
-		while (blocks--) {
-			rep_xcrypt_ecb_ONE(walk.iv, walk.iv, ctx->rkey_enc, NULL, cw, 1);
-
-			for (n = 0; n < SM4_BLOCK_SIZE; n += sizeof(size_t))
-				*(size_t *)(walk.dst.virt.addr + n) =
-					*(size_t *)(walk.iv + n) ^
-					*(size_t *)(walk.src.virt.addr + n);
-
-			walk.src.virt.addr += SM4_BLOCK_SIZE;
-			walk.dst.virt.addr += SM4_BLOCK_SIZE;
-
-		}
-		err = skcipher_walk_done(&walk, walk.nbytes % SM4_BLOCK_SIZE);
-	}
-
-	return err;
-}
-
-/*
- *  ofb_encrypt_zxc is used for ZX-C+
- */
-static int ofb_encrypt_zxc(struct skcipher_request *req)
-{
-	int err;
-	struct sm4_cipher_data cw;
-
-	cw.cword.pad = 0;
-	cw.cword.b.encdec = 1;
-	cw.cword.pad |= 0x20 | SM4_OFB;
-
-	err = sm4_ofb_zxc(req, &cw);
-
-	return err;
-}
-
-/*
- * ofb_decrypt_zxc is used for ZX-C+
- */
-static int ofb_decrypt_zxc(struct skcipher_request *req)
-{
-	int err;
-	struct sm4_cipher_data cw;
-
-	cw.cword.pad = 0;
-	cw.cword.b.encdec = 0;
-	cw.cword.pad |= 0x20 | SM4_OFB;
-
-	err = sm4_ofb_zxc(req, &cw);
-
-	return err;
-}
-
 
 /*
  * sm4_cipher_cfb is used for ZX-E and newer
@@ -613,82 +464,6 @@ static int cfb_decrypt(struct skcipher_request *req)
 	cw.cword.pad |= 0x20 | SM4_CFB;
 
 	err = sm4_cipher_cfb(req, &cw);
-
-	return err;
-}
-
-/*
- * sm4_cfb_zxc is used for ZX-C+
- */
-static int sm4_cfb_zxc(struct skcipher_request *req, struct sm4_cipher_data *cw)
-{
-	struct crypto_skcipher *tfm = crypto_skcipher_reqtfm(req);
-	struct sm4_ctx *ctx = crypto_skcipher_ctx(tfm);
-	struct skcipher_walk walk;
-	unsigned int blocks;
-	int err;
-	u32 n;
-	size_t t;
-
-	err = skcipher_walk_virt(&walk, req, true);
-
-	while ((blocks = (walk.nbytes / SM4_BLOCK_SIZE))) {
-		while (blocks--) {
-			rep_xcrypt_ecb_ONE(walk.iv, walk.iv, ctx->rkey_enc, NULL, cw, 1);
-			if (cw->cword.b.encdec)
-				for (n = 0; n < SM4_BLOCK_SIZE; n += sizeof(size_t))
-					*(size_t *)(walk.dst.virt.addr + n) =
-						*(size_t *)(walk.iv + n) ^=
-						*(size_t *)(walk.src.virt.addr + n);
-
-			else
-				for (n = 0; n < SM4_BLOCK_SIZE; n += sizeof(size_t)) {
-					t = *(size_t *)(walk.src.virt.addr + n);
-					*(size_t *)(walk.dst.virt.addr + n) =
-						*(size_t *)(walk.iv + n) ^ t;
-					*(size_t *)(walk.iv + n) = t;
-				}
-
-			walk.src.virt.addr += SM4_BLOCK_SIZE;
-			walk.dst.virt.addr += SM4_BLOCK_SIZE;
-		}
-
-		err = skcipher_walk_done(&walk, walk.nbytes % SM4_BLOCK_SIZE);
-	}
-
-	return err;
-}
-
-/*
- * cfb_encrypt_zxc is used for ZX-C+
- */
-static int cfb_encrypt_zxc(struct skcipher_request *req)
-{
-	int err;
-	struct sm4_cipher_data cw;
-
-	cw.cword.pad = 0;
-	cw.cword.b.encdec = 1;
-	cw.cword.pad |= 0x20 | SM4_CFB;
-
-	err = sm4_cfb_zxc(req, &cw);
-
-	return err;
-}
-
-/*
- * cfb_decrypt_zxc is used for ZX-C+
- */
-static int cfb_decrypt_zxc(struct skcipher_request *req)
-{
-	int err;
-	struct sm4_cipher_data cw;
-
-	cw.cword.pad = 0;
-	cw.cword.b.encdec = 0;
-	cw.cword.pad |= 0x20 | SM4_CFB;
-
-	err = sm4_cfb_zxc(req, &cw);
 
 	return err;
 }
@@ -794,21 +569,6 @@ static struct skcipher_alg sm4_algs[] = {
 
 static struct simd_skcipher_alg *sm4_simd_algs[ARRAY_SIZE(sm4_algs)];
 
-static int gmi_zxc_check(void)
-{
-	int f_zxc = 0;
-
-	struct cpuinfo_x86 *c = &cpu_data(0);
-
-	if ((c->x86 > 6))
-		f_zxc = 0;
-	else if (((c->x86 == 6) && (c->x86_model >= 0x0f)) ||
-		 ((c->x86 == 6) && (c->x86_model == 0x09)))
-		f_zxc = 1;
-
-	return f_zxc;
-}
-
 static void gmi_sm4_exit(void)
 {
 	int i;
@@ -837,21 +597,6 @@ static int __init gmi_sm4_init(void)
 
 	if (!x86_match_cpu(zhaoxin_ccs_cpu_ids) || !boot_cpu_has(X86_FEATURE_CCS_EN))
 		return -ENODEV;
-
-	if (gmi_zxc_check()) {
-		for (i = 0; i < ARRAY_SIZE(sm4_algs); i++) {
-			if (!strcmp(sm4_algs[i].base.cra_name, "__ctr(sm4)")) {
-				sm4_algs[i].encrypt = ctr_encrypt_zxc;
-				sm4_algs[i].decrypt = ctr_decrypt_zxc;
-			} else if (!strcmp(sm4_algs[i].base.cra_name, "__cfb(sm4)")) {
-				sm4_algs[i].encrypt = cfb_encrypt_zxc;
-				sm4_algs[i].decrypt = cfb_decrypt_zxc;
-			} else if (!strcmp(sm4_algs[i].base.cra_name, "__ofb(sm4)")) {
-				sm4_algs[i].encrypt = ofb_encrypt_zxc;
-				sm4_algs[i].decrypt = ofb_decrypt_zxc;
-			}
-		}
-	}
 
 	err = crypto_register_skciphers(sm4_algs, ARRAY_SIZE(sm4_algs));
 	if (err)
