@@ -23,6 +23,8 @@
 #include <linux/processor.h>
 #include <asm/cpu_device_id.h>
 
+#define GMI_SM3_CRA_PRIORITY 400
+
 static void sm3_generic_block_fn(struct sm3_state *sst, const u8 *inp, int blockcnt)
 {
 	unsigned int cnt, ctrl = 0x20;
@@ -104,7 +106,7 @@ static struct shash_alg zx_sm3_alg = {
 	.base = {
 		.cra_name = "sm3",
 		.cra_driver_name = "sm3-zhaoxin-gmi",
-		.cra_priority = 300,
+		.cra_priority = GMI_SM3_CRA_PRIORITY,
 		.cra_blocksize = SM3_BLOCK_SIZE,
 		.cra_module = THIS_MODULE,
 	}
