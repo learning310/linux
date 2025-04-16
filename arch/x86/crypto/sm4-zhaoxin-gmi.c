@@ -532,6 +532,57 @@ static int ofb_decrypt_zxc(struct skcipher_request *req)
 
 
 /*
+ * sm4_cipher_cfb is used for ZX-E and newer
+ */
+static int sm4_cipher_cfb(struct skcipher_request *req, struct sm4_cipher_data *cw)
+{
+	struct crypto_skcipher *tfm = crypto_skcipher_reqtfm(req);
+	struct sm4_ctx *ctx = crypto_skcipher_ctx(tfm);
+	struct skcipher_walk walk;
+	unsigned int blocks, nbytes;
+	int err;
+	u8 *dst, *src;
+
+	err = skcipher_walk_virt(&walk, req, true);
+
+	while ((nbytes = walk.nbytes) > 0) {
+		src = walk.src.virt.addr;
+		dst = walk.dst.virt.addr;
+
+		while (nbytes >= SM4_BLOCK_SIZE) {
+			blocks = nbytes / SM4_BLOCK_SIZE;
+			rep_xcrypt(walk.src.virt.addr, walk.dst.virt.addr, ctx->rkey_enc, walk.iv, cw,
+				blocks);
+
+			dst += blocks * SM4_BLOCK_SIZE;
+			src += blocks * SM4_BLOCK_SIZE;
+			nbytes -= blocks * SM4_BLOCK_SIZE;
+		}
+
+		if (walk.nbytes == walk.total && nbytes > 0) {
+			u8 keystream[SM4_BLOCK_SIZE];
+			if (cw->cword.b.encdec){
+				rep_xcrypt_ecb_ONE(walk.iv, walk.iv, ctx->rkey_enc, walk.iv, cw, 1);
+				crypto_xor_cpy(keystream, walk.iv, src, nbytes);
+				memcpy(dst, keystream, nbytes);
+			} else {
+				rep_xcrypt_ecb_ONE(walk.iv, walk.iv, ctx->rkey_enc, walk.iv, cw, 1);
+				crypto_xor_cpy(dst, src, walk.iv, nbytes);
+				memcpy(walk.iv, src, nbytes);
+			}
+
+			dst += nbytes;
+			src += nbytes;
+			nbytes = 0;
+		}
+
+		err = skcipher_walk_done(&walk, nbytes);
+	}
+
+	return err;
+}
+
+/*
  * cfb_encrypt is used for ZX-E and newer.
  */
 static int cfb_encrypt(struct skcipher_request *req)
@@ -543,7 +594,7 @@ static int cfb_encrypt(struct skcipher_request *req)
 	cw.cword.b.encdec = 1;
 	cw.cword.pad |= 0x20 | SM4_CFB;
 
-	err = sm4_cipher_common(req, &cw);
+	err = sm4_cipher_cfb(req, &cw);
 
 	return err;
 }
@@ -560,7 +611,7 @@ static int cfb_decrypt(struct skcipher_request *req)
 	cw.cword.pad = 0;
 	cw.cword.pad |= 0x20 | SM4_CFB;
 
-	err = sm4_cipher_common(req, &cw);
+	err = sm4_cipher_cfb(req, &cw);
 
 	return err;
 }
