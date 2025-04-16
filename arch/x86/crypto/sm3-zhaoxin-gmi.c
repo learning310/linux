@@ -73,7 +73,7 @@ static inline int zx_sm3_base_finish(struct shash_desc *desc, u8 *out)
 
 	memcpy(digest, sctx->state, SM3_DIGEST_SIZE);
 
-	*sctx = (struct sm3_state){};
+	memzero_explicit(sctx, sizeof(*sctx));
 	return 0;
 }
 
