@@ -25,23 +25,20 @@
 
 static void sm3_generic_block_fn(struct sm3_state *sst, const u8 *inp, int blockcnt)
 {
-	unsigned long in, out, cnt, blksz, ctrl;
+	unsigned int cnt, ctrl = 0x20;
+	long padding = -1;
+	unsigned char *out = (unsigned char *)sst->state;
 
-	if (!blockcnt)
+	if (blockcnt < 0)
 		return;
 
-	in  = (unsigned long)inp;
-	out = (unsigned long)(sst->state);
-	cnt = (unsigned long)blockcnt;
-	blksz = 0x20;
-	ctrl = -1;
+	cnt = (unsigned int)blockcnt;
 
 	__asm__ __volatile__(
 		".byte 0xf3,0x0f,0xa6,0xe8\n"
-		: "+S"(in)
-		: "S"(in), "D"(out), "c"(cnt), "b"(blksz), "a"(ctrl)
-		: "memory"
-	);
+		: "+S"(inp), "+D"(out), "+c"(cnt)
+		: "b"(ctrl), "a"(padding)
+		: "memory");
 }
 
 static inline int zx_sm3_init(struct shash_desc *desc)
