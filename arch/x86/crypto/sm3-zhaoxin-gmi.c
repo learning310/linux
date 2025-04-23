@@ -25,45 +25,20 @@
 
 static void sm3_generic_block_fn(struct sm3_state *sst, const u8 *inp, int blockcnt)
 {
-	unsigned long in, out, cnt, blksz, ctrl;
+	unsigned int cnt, ctrl = 0x20;
+	long padding = -1;
+	unsigned char *out = (unsigned char *)sst->state;
 
-	if (!blockcnt)
+	if (blockcnt < 0)
 		return;
 
-	in  = (unsigned long)inp;
-	out = (unsigned long)(sst->state);
-	cnt = (unsigned long)blockcnt;
-	blksz = 0x20;
-	ctrl = -1;
+	cnt = (unsigned int)blockcnt;
 
 	__asm__ __volatile__(
-		#ifdef __x86_64__
-			"pushq %%rbp\n"
-			"pushq %%rbx\n"
-			"pushq %%rsi\n"
-			"pushq %%rdi\n"
-		#else
-			"pushl %%ebp\n"
-			"pushl %%ebx\n"
-			"pushl %%esi\n"
-			"pushl %%edi\n"
-		#endif
 		".byte 0xf3,0x0f,0xa6,0xe8\n"
-		#ifdef __x86_64__
-			"popq %%rdi\n"
-			"popq %%rsi\n"
-			"popq %%rbx\n"
-			"popq %%rbp\n"
-		#else
-			"popl %%edi\n"
-			"popl %%esi\n"
-			"popl %%ebx\n"
-			"popl %%ebp\n"
-		#endif
-		:
-		: "S"(in), "D"(out), "c"(cnt), "b"(blksz), "a"(ctrl)
-		:
-	);
+		: "+S"(inp), "+D"(out), "+c"(cnt)
+		: "b"(ctrl), "a"(padding)
+		: "memory");
 }
 
 static inline int zx_sm3_init(struct shash_desc *desc)
