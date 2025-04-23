@@ -22,6 +22,7 @@
 #include <asm/unaligned.h>
 #include <linux/processor.h>
 #include <linux/cpufeature.h>
+#include <asm/cpu_device_id.h>
 
 #define SM4_ECB  (1<<6)
 #define SM4_CBC  (1<<7)
@@ -712,34 +713,6 @@ static int gmi_zxc_check(void)
 	return f_zxc;
 }
 
-/*
- * Load supported features of the CPU to see if the SM4 is available.
- */
-static int gmi_ccs_available(void)
-{
-	struct cpuinfo_x86 *c = &cpu_data(0);
-	u32 eax, edx;
-
-	if (((c->x86 == 6) && (c->x86_model >= 0x0f)) ||
-	    ((c->x86 == 6) && (c->x86_model == 0x09)) ||
-	    (c->x86 > 6)) {
-		if (!boot_cpu_has(X86_FEATURE_CCS) || !boot_cpu_has(X86_FEATURE_CCS_EN)) {
-			eax = 0xC0000001;
-			__asm__ __volatile__ ("cpuid" : "=d"(edx) : "a"(eax) : );
-
-			if ((edx & 0x0030) != 0x0030)
-				return -ENODEV;
-
-			pr_debug("GMI SM4 is detected by CPUID\n");
-			return 0;
-		}
-		pr_debug("GMI SM4 is available\n");
-		return 0;
-
-	}
-	return -ENODEV;
-}
-
 static void gmi_sm4_exit(void)
 {
 	int i;
@@ -749,6 +722,14 @@ static void gmi_sm4_exit(void)
 
 	crypto_unregister_skciphers(sm4_algs, ARRAY_SIZE(sm4_algs));
 }
+
+static const struct x86_cpu_id zhaoxin_ccs_cpu_ids[] = {
+	X86_MATCH_VENDOR_FAM_FEATURE(ZHAOXIN, 7, X86_FEATURE_CCS, NULL),
+	X86_MATCH_VENDOR_FAM_FEATURE(CENTAUR, 7, X86_FEATURE_CCS, NULL),
+	{}
+};
+MODULE_DEVICE_TABLE(x86cpu, zhaoxin_ccs_cpu_ids);
+
 static int __init gmi_sm4_init(void)
 {
 	struct simd_skcipher_alg *simd;
@@ -758,7 +739,7 @@ static int __init gmi_sm4_init(void)
 	int err;
 	int i;
 
-	if (gmi_ccs_available() != 0)
+	if (!x86_match_cpu(zhaoxin_ccs_cpu_ids) || !boot_cpu_has(X86_FEATURE_CCS_EN))
 		return -ENODEV;
 
 	if (gmi_zxc_check()) {

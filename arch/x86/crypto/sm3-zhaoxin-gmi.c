@@ -21,33 +21,7 @@
 #include <asm/unaligned.h>
 #include <linux/cpufeature.h>
 #include <linux/processor.h>
-
-/*
- * Load supported features of the CPU to see if the SM3/SM4 is available.
- */
-static int gmi_available(void)
-{
-	struct cpuinfo_x86 *c = &cpu_data(0);
-	u32 eax, edx;
-
-	if (((c->x86 == 6) && (c->x86_model >= 0x0f)) ||
-	    ((c->x86 == 6) && (c->x86_model == 0x09)) ||
-	    (c->x86 > 6)) {
-		if (!boot_cpu_has(X86_FEATURE_CCS) || !boot_cpu_has(X86_FEATURE_CCS_EN)) {
-			eax = 0xC0000001;
-			__asm__ __volatile__ ("cpuid":"=d"(edx):"a"(eax) : );
-
-			if ((edx & 0x0030) != 0x0030)
-				return -ENODEV;
-
-			pr_notice("GMI SM3 detected by CPUID\n");
-			return 0;
-		}
-		pr_notice("GMI SM3 is available\n");
-		return 0;
-	}
-	return -ENODEV;
-}
+#include <asm/cpu_device_id.h>
 
 static void sm3_generic_block_fn(struct sm3_state *sst, const u8 *inp, int blockcnt)
 {
@@ -139,13 +113,24 @@ static struct shash_alg zx_sm3_alg = {
 	}
 };
 
+static const struct x86_cpu_id zhaoxin_ccs_cpu_ids[] = {
+	X86_MATCH_VENDOR_FAM_FEATURE(ZHAOXIN, 7, X86_FEATURE_CCS, NULL),
+	X86_MATCH_VENDOR_FAM_FEATURE(CENTAUR, 7, X86_FEATURE_CCS, NULL),
+	{}
+};
+MODULE_DEVICE_TABLE(x86cpu, zhaoxin_ccs_cpu_ids);
+
 static int __init zx_sm3_generic_mod_init(void)
 {
-	if (gmi_available() == 0)
-		return crypto_register_shash(&zx_sm3_alg);
+	int err;
 
-	pr_warn("GMI is unavailable on this platform.");
-	return -ENODEV;
+	if (!x86_match_cpu(zhaoxin_ccs_cpu_ids) || !boot_cpu_has(X86_FEATURE_CCS_EN))
+		return -ENODEV;
+
+	if ((err = crypto_register_shash(&zx_sm3_alg)) < 0)
+		return err;
+
+	return 0;
 }
 
 static void __exit zx_sm3_generic_mod_fini(void)
