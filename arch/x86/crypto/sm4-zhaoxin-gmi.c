@@ -54,7 +54,7 @@ struct sm4_cipher_data {
 static u8 *rep_xcrypt(const u8 *input, u8 *output, void *key, u8 *iv,
 		      struct sm4_cipher_data *sm4_data, u64 count)
 {
-	unsigned long rax = sm4_data->cword.pad;
+	u64 rax = sm4_data->cword.pad;
 
 	/* Set the flag for encryption or decryption */
 	if (sm4_data->cword.b.encdec == 1)
@@ -64,8 +64,9 @@ static u8 *rep_xcrypt(const u8 *input, u8 *output, void *key, u8 *iv,
 
 	__asm__ __volatile__(
 		".byte 0xf3, 0x0f, 0xa7, 0xf0\n"
-		:
-		: "S"(input), "D"(output), "a"(rax), "b"(key), "c"((unsigned long)count), "d"(iv));
+		: "+S"(input), "+D"(output), "+c"(count)
+		: "a"(rax), "b"(key), "d"(iv)
+		: "memory");
 
 	return iv;
 }
